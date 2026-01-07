@@ -28,7 +28,9 @@ class _ReportScreenState extends State<ReportScreen> {
   }
 
   String fmt(DateTime d) =>
-      "${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}";
+      "${d.year.toString().padLeft(4, '0')}-"
+      "${d.month.toString().padLeft(2, '0')}-"
+      "${d.day.toString().padLeft(2, '0')}";
 
   Future<ReportSummary> load() {
     return ReportRepo().summary(from: fmt(from), to: fmt(to));
@@ -43,7 +45,6 @@ class _ReportScreenState extends State<ReportScreen> {
     );
     if (pickedFrom == null) return;
 
-    if (!mounted) return;
     final pickedTo = await showDatePicker(
       context: context,
       initialDate: to,
@@ -52,6 +53,7 @@ class _ReportScreenState extends State<ReportScreen> {
     );
     if (pickedTo == null) return;
 
+    if (!mounted) return;
     setState(() {
       from = pickedFrom;
       to = pickedTo;
@@ -65,7 +67,7 @@ class _ReportScreenState extends State<ReportScreen> {
       appBar: AppBar(
         title: const Text("Báo cáo"),
         actions: [
-          IconButton(onPressed: pickRange, icon: const Icon(Icons.date_range)),
+          IconButton(icon: const Icon(Icons.date_range), onPressed: pickRange),
         ],
       ),
       body: FutureBuilder<ReportSummary>(
@@ -82,49 +84,69 @@ class _ReportScreenState extends State<ReportScreen> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text(
-                "Từ ${r.from} đến ${r.to}",
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 12),
-
+              // SUMMARY
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
                     children: [
-                      _row("Tổng thu", "+${money.format(r.totalIncome)}"),
-                      const SizedBox(height: 6),
-                      _row("Tổng chi", "-${money.format(r.totalExpense)}"),
+                      _row(
+                        "Tổng thu",
+                        "+${money.format(r.totalIncome)}",
+                        color: Colors.green,
+                      ),
+                      const SizedBox(height: 8),
+                      _row(
+                        "Tổng chi",
+                        "-${money.format(r.totalExpense)}",
+                        color: Colors.red,
+                      ),
                       const Divider(height: 24),
-                      _row("Số dư", money.format(r.balance)),
+                      _row(
+                        "Số dư",
+                        money.format(r.balance),
+                        bold: true,
+                        color: r.balance >= 0 ? Colors.green : Colors.red,
+                      ),
                     ],
                   ),
                 ),
               ),
 
-              const SizedBox(height: 16),
-              Text(
-                "Chi theo danh mục",
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
+              const SizedBox(height: 24),
+
+              // PIE
+              ExpensePie(items: r.expenseByCategory),
+
+              const SizedBox(height: 24),
+              Text("Chi tiết", style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 8),
 
-              // ✅ thêm pie chart ở đây
-              const SizedBox(height: 16),
-              ExpensePie(items: r.expenseByCategory),
-              const SizedBox(height: 16),
+              // DETAIL LIST
+              ...r.expenseByCategory.map((e) {
+                final isExpense = e.amount > 0; // expense summary luôn > 0
+                final amountText = "-${money.format(e.amount)}";
 
-              ...r.expenseByCategory.map(
-                (e) => ListTile(
-                  leading: Text(
-                    e.icon ?? "•",
-                    style: const TextStyle(fontSize: 20),
+                return Card(
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: Colors.red.withValues(alpha: 0.15),
+                      child: Text(
+                        e.icon ?? "•",
+                        style: const TextStyle(fontSize: 18),
+                      ),
+                    ),
+                    title: Text(e.categoryName),
+                    trailing: Text(
+                      amountText,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: Colors.red, // ❌ CHI = ĐỎ (FIX Ở ĐÂY)
+                      ),
+                    ),
                   ),
-                  title: Text(e.categoryName),
-                  trailing: Text("-${money.format(e.amount)}"),
-                ),
-              ),
+                );
+              }),
             ],
           );
         },
@@ -132,12 +154,18 @@ class _ReportScreenState extends State<ReportScreen> {
     );
   }
 
-  Widget _row(String left, String right) {
+  Widget _row(String left, String right, {Color? color, bool bold = false}) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(left),
-        Text(right, style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text(
+          right,
+          style: TextStyle(
+            fontWeight: bold ? FontWeight.w700 : FontWeight.w600,
+            color: color,
+          ),
+        ),
       ],
     );
   }

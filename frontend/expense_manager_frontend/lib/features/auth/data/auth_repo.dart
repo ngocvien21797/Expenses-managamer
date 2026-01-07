@@ -26,4 +26,24 @@ class AuthRepo {
       throw AppException.fromDio(e);
     }
   }
+
+  // ✅ REGISTER
+  Future<void> register({
+    required String email,
+    required String password,
+    required String name,
+  }) async {
+    try {
+      final raw = await _api.registerBody({
+        "email": email,
+        "password": password,
+        "name": name,
+      });
+
+      final resp = ApiResponse.fromJson(raw, (d) => d);
+      if (!resp.success) throw AppException(resp.message);
+    } catch (e) {
+      throw AppException.fromDio(e);
+    }
+  }
 }

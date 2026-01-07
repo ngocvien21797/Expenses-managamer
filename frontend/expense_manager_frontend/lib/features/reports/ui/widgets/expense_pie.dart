@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import '../../models/report_summary.dart';
@@ -21,7 +20,7 @@ class ExpensePie extends StatelessWidget {
       );
     }
 
-    // lấy top 6, còn lại gộp vào "Khác" cho chart đỡ rối
+    // top 6 + Khác
     final sorted = [...items]..sort((a, b) => b.amount.compareTo(a.amount));
     final top = sorted.take(6).toList();
     final rest = sorted.skip(6).toList();
@@ -44,11 +43,11 @@ class ExpensePie extends StatelessWidget {
       return PieChartSectionData(
         value: e.amount,
         title: percent >= 8 ? "${percent.toStringAsFixed(0)}%" : "",
-        radius: 55,
+        radius: 56,
         color: _hexToColor(e.color) ?? Colors.grey,
         titleStyle: const TextStyle(
           fontSize: 12,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
           color: Colors.white,
         ),
       );
@@ -60,25 +59,35 @@ class ExpensePie extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              "Biểu đồ chi theo danh mục",
-              style: TextStyle(fontWeight: FontWeight.w700),
+            // TITLE
+            Row(
+              children: const [
+                Icon(Icons.pie_chart_outline, size: 20),
+                SizedBox(width: 8),
+                Text(
+                  "Chi tiêu theo danh mục",
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
 
+            const SizedBox(height: 16),
+
+            // CHART
             SizedBox(
               height: 220,
               child: PieChart(
                 PieChartData(
-                  centerSpaceRadius: 36,
+                  centerSpaceRadius: 40,
                   sectionsSpace: 2,
                   sections: sections,
                 ),
               ),
             ),
 
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
 
+            // LEGEND
             Wrap(
               spacing: 12,
               runSpacing: 8,
@@ -98,7 +107,6 @@ class ExpensePie extends StatelessWidget {
   }
 
   String _fmtMoney(double v) {
-    // format nhanh gọn kiểu 90K / 1.2M cho đẹp
     if (v.abs() >= 1000000) return "${(v / 1000000).toStringAsFixed(1)}M";
     if (v.abs() >= 1000) return "${(v / 1000).toStringAsFixed(0)}K";
     return v.toStringAsFixed(0);
@@ -109,7 +117,7 @@ class ExpensePie extends StatelessWidget {
     var h = hex.trim();
     if (h.isEmpty) return null;
     if (h.startsWith("#")) h = h.substring(1);
-    if (h.length == 6) h = "FF$h"; // add alpha
+    if (h.length == 6) h = "FF$h";
     if (h.length != 8) return null;
     final val = int.tryParse(h, radix: 16);
     if (val == null) return null;
@@ -125,17 +133,24 @@ class _LegendItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 6),
-        Text(text),
-      ],
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          Text(text, style: const TextStyle(fontSize: 13)),
+        ],
+      ),
     );
   }
 }

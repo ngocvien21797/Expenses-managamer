@@ -4,7 +4,7 @@ import '../data/category_repo.dart';
 import '../models/category.dart';
 
 class CategoryAddScreen extends StatefulWidget {
-  final Category? editCategory; // null = create, !=null = edit
+  final Category? editCategory;
   const CategoryAddScreen({super.key, this.editCategory});
 
   @override
@@ -13,14 +13,45 @@ class CategoryAddScreen extends StatefulWidget {
 
 class _CategoryAddScreenState extends State<CategoryAddScreen> {
   final nameCtrl = TextEditingController();
-  final iconCtrl = TextEditingController();
-  final colorCtrl = TextEditingController();
 
   String type = "EXPENSE";
+  String? selectedIcon;
+  String? selectedColor;
+
   bool saving = false;
   String? err;
 
   bool get isEdit => widget.editCategory != null;
+
+  final icons = const [
+    "🍔",
+    "🍜",
+    "☕",
+    "🍺",
+    "🛒",
+    "⛽",
+    "🚗",
+    "🏠",
+    "🎮",
+    "🎧",
+    "📚",
+    "🎁",
+    "💊",
+    "🏥",
+    "✈️",
+    "💰",
+  ];
+
+  final colors = const [
+    "#FF6B6B",
+    "#F59E0B",
+    "#10B981",
+    "#3B82F6",
+    "#6366F1",
+    "#8B5CF6",
+    "#EC4899",
+    "#6B7280",
+  ];
 
   @override
   void initState() {
@@ -28,53 +59,48 @@ class _CategoryAddScreenState extends State<CategoryAddScreen> {
     final c = widget.editCategory;
     if (c != null) {
       nameCtrl.text = c.name;
-      iconCtrl.text = c.icon ?? "";
-      colorCtrl.text = c.color ?? "";
       type = c.type;
+      selectedIcon = c.icon;
+      selectedColor = c.color;
     }
   }
 
   @override
   void dispose() {
     nameCtrl.dispose();
-    iconCtrl.dispose();
-    colorCtrl.dispose();
     super.dispose();
+  }
+
+  Color _hexToColor(String hex) {
+    hex = hex.replaceAll("#", "");
+    return Color(int.parse("FF$hex", radix: 16));
   }
 
   Future<void> submit() async {
     setState(() => err = null);
 
-    final name = nameCtrl.text.trim();
-    if (name.isEmpty) return setState(() => err = "Nhập tên danh mục nha bro");
+    if (nameCtrl.text.trim().isEmpty) {
+      setState(() => err = "Nhập tên danh mục");
+      return;
+    }
 
     setState(() => saving = true);
     try {
-      final repo = CategoryRepo();
+      final category = Category(
+        id: isEdit ? widget.editCategory!.id : 0,
+        userId: isEdit ? widget.editCategory!.userId : 0,
+        name: nameCtrl.text.trim(),
+        type: type,
+        icon: selectedIcon,
+        color: selectedColor,
+        isDefault: widget.editCategory?.isDefault ?? false,
+      );
 
-      if (!isEdit) {
-        final c = Category(
-          id: 0,
-          userId: 0,
-          name: name,
-          type: type,
-          icon: iconCtrl.text.trim().isEmpty ? null : iconCtrl.text.trim(),
-          color: colorCtrl.text.trim().isEmpty ? null : colorCtrl.text.trim(),
-          isDefault: false,
-        );
-        await repo.create(c);
+      final repo = CategoryRepo();
+      if (isEdit) {
+        await repo.update(category.id, category);
       } else {
-        final old = widget.editCategory!;
-        final c = Category(
-          id: old.id,
-          userId: old.userId,
-          name: name,
-          type: type,
-          icon: iconCtrl.text.trim().isEmpty ? null : iconCtrl.text.trim(),
-          color: colorCtrl.text.trim().isEmpty ? null : colorCtrl.text.trim(),
-          isDefault: old.isDefault,
-        );
-        await repo.update(old.id, c);
+        await repo.create(category);
       }
 
       if (!mounted) return;
@@ -101,7 +127,7 @@ class _CategoryAddScreenState extends State<CategoryAddScreen> {
                 DropdownMenuItem(value: "INCOME", child: Text("Thu nhập")),
               ],
               onChanged: (v) => setState(() => type = v ?? "EXPENSE"),
-              decoration: const InputDecoration(labelText: "Loại"),
+              decoration: const InputDecoration(labelText: "Loại danh mục"),
             ),
             const SizedBox(height: 12),
 
@@ -109,27 +135,69 @@ class _CategoryAddScreenState extends State<CategoryAddScreen> {
               controller: nameCtrl,
               decoration: const InputDecoration(labelText: "Tên danh mục"),
             ),
-            const SizedBox(height: 12),
 
-            TextField(
-              controller: iconCtrl,
-              decoration: const InputDecoration(labelText: "Icon (vd: 🍜)"),
+            const SizedBox(height: 20),
+            const Text("Chọn icon"),
+            const SizedBox(height: 8),
+
+            Wrap(
+              spacing: 10,
+              children: icons.map((e) {
+                final active = selectedIcon == e;
+                return GestureDetector(
+                  onTap: () => setState(() => selectedIcon = e),
+                  child: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: active ? Colors.green : Colors.grey.shade300,
+                        width: active ? 2 : 1,
+                      ),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(e, style: const TextStyle(fontSize: 22)),
+                  ),
+                );
+              }).toList(),
             ),
-            const SizedBox(height: 12),
 
-            TextField(
-              controller: colorCtrl,
-              decoration: const InputDecoration(labelText: "Màu (vd: #FF6B6B)"),
+            const SizedBox(height: 20),
+            const Text("Chọn màu"),
+            const SizedBox(height: 8),
+
+            Wrap(
+              spacing: 12,
+              children: colors.map((hex) {
+                final active = selectedColor == hex;
+                return GestureDetector(
+                  onTap: () => setState(() => selectedColor = hex),
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: _hexToColor(hex),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: active ? Colors.black : Colors.grey.shade400,
+                        width: active ? 3 : 1,
+                      ),
+                    ),
+                    child: active
+                        ? const Icon(Icons.check, color: Colors.white)
+                        : null,
+                  ),
+                );
+              }).toList(),
             ),
 
             if (err != null) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 16),
               Text(err!, style: const TextStyle(color: Colors.red)),
             ],
 
-            const SizedBox(height: 16),
+            const SizedBox(height: 24),
             SizedBox(
-              width: double.infinity,
+              height: 48,
               child: ElevatedButton(
                 onPressed: saving ? null : submit,
                 child: Text(

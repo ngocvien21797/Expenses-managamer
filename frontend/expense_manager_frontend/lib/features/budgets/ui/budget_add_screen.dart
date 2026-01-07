@@ -5,7 +5,7 @@ import '../../categories/models/category.dart';
 import '../data/budget_repo.dart';
 
 class BudgetAddScreen extends StatefulWidget {
-  final DateTime month; // ngày 01
+  final DateTime month;
   const BudgetAddScreen({super.key, required this.month});
 
   @override
@@ -14,7 +14,6 @@ class BudgetAddScreen extends StatefulWidget {
 
 class _BudgetAddScreenState extends State<BudgetAddScreen> {
   late Future<List<Category>> futureCats;
-
   List<Category> _cachedExpenseCats = [];
 
   Category? selected;
@@ -27,7 +26,6 @@ class _BudgetAddScreenState extends State<BudgetAddScreen> {
   @override
   void initState() {
     super.initState();
-
     futureCats = CategoryRepo().list().then((all) {
       _cachedExpenseCats = all.where((c) => c.type == "EXPENSE").toList();
 
@@ -45,20 +43,16 @@ class _BudgetAddScreenState extends State<BudgetAddScreen> {
   }
 
   String monthStart() =>
-      "${widget.month.year.toString().padLeft(4, '0')}-${widget.month.month.toString().padLeft(2, '0')}-01";
+      "${widget.month.year.toString().padLeft(4, '0')}-"
+      "${widget.month.month.toString().padLeft(2, '0')}-01";
 
   void toggleOverall(bool v) {
     setState(() {
       overall = v;
       err = null;
-
-      if (overall) {
-        selected = null;
-      } else {
-        if (selected == null && _cachedExpenseCats.isNotEmpty) {
-          selected = _cachedExpenseCats.first;
-        }
-      }
+      selected = overall
+          ? null
+          : (_cachedExpenseCats.isNotEmpty ? _cachedExpenseCats.first : null);
     });
   }
 
@@ -67,12 +61,12 @@ class _BudgetAddScreenState extends State<BudgetAddScreen> {
 
     final amt = double.tryParse(amountCtrl.text.trim());
     if (amt == null || amt <= 0) {
-      setState(() => err = "Nhập amount > 0 nha");
+      setState(() => err = "Nhập số tiền hợp lệ");
       return;
     }
 
     if (!overall && selected == null) {
-      setState(() => err = "Chọn danh mục hoặc bật 'Tổng chi'");
+      setState(() => err = "Chọn danh mục hoặc bật Tổng chi");
       return;
     }
 
@@ -86,7 +80,7 @@ class _BudgetAddScreenState extends State<BudgetAddScreen> {
       );
 
       if (!mounted) return;
-      Navigator.pop(context, true);
+      Navigator.pop(context, true); // ✅ báo màn trước reload
     } catch (e) {
       setState(() => err = (e is AppException) ? e.message : e.toString());
     } finally {
@@ -96,8 +90,6 @@ class _BudgetAddScreenState extends State<BudgetAddScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final cats = _cachedExpenseCats;
-
     return Scaffold(
       appBar: AppBar(title: const Text("Tạo ngân sách")),
       body: Padding(
@@ -108,15 +100,14 @@ class _BudgetAddScreenState extends State<BudgetAddScreen> {
             if (snap.connectionState != ConnectionState.done) {
               return const Center(child: CircularProgressIndicator());
             }
-            if (snap.hasError) return Center(child: Text("Lỗi: ${snap.error}"));
 
             return ListView(
               children: [
                 Text(
-                  "Tháng: ${monthStart()}",
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+                  "Tháng ${widget.month.month}/${widget.month.year}",
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 16),
 
                 SwitchListTile(
                   value: overall,
@@ -125,11 +116,11 @@ class _BudgetAddScreenState extends State<BudgetAddScreen> {
                   contentPadding: EdgeInsets.zero,
                 ),
 
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
 
                 DropdownButtonFormField<Category>(
                   value: overall ? null : selected,
-                  items: cats
+                  items: _cachedExpenseCats
                       .map(
                         (c) => DropdownMenuItem(
                           value: c,
@@ -141,11 +132,12 @@ class _BudgetAddScreenState extends State<BudgetAddScreen> {
                       ? null
                       : (v) => setState(() => selected = v),
                   decoration: const InputDecoration(
-                    labelText: "Danh mục (chi tiêu)",
+                    labelText: "Danh mục chi tiêu",
                   ),
                 ),
 
                 const SizedBox(height: 12),
+
                 TextField(
                   controller: amountCtrl,
                   keyboardType: TextInputType.number,
@@ -155,16 +147,16 @@ class _BudgetAddScreenState extends State<BudgetAddScreen> {
                 ),
 
                 if (err != null) ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
                   Text(err!, style: const TextStyle(color: Colors.red)),
                 ],
 
-                const SizedBox(height: 16),
+                const SizedBox(height: 24),
                 SizedBox(
-                  width: double.infinity,
+                  height: 48,
                   child: ElevatedButton(
                     onPressed: saving ? null : submit,
-                    child: Text(saving ? "Đang lưu..." : "Lưu"),
+                    child: Text(saving ? "Đang lưu..." : "Lưu ngân sách"),
                   ),
                 ),
               ],

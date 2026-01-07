@@ -37,6 +37,8 @@ class _TxAddScreenState extends State<TxAddScreen> {
     super.dispose();
   }
 
+  Color get typeColor => type == "EXPENSE" ? Colors.red : Colors.green;
+
   Future<void> pickDate() async {
     final d = await showDatePicker(
       context: context,
@@ -46,7 +48,6 @@ class _TxAddScreenState extends State<TxAddScreen> {
     );
     if (d == null) return;
 
-    if (!mounted) return;
     final t = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(occurredAt),
@@ -62,12 +63,13 @@ class _TxAddScreenState extends State<TxAddScreen> {
     setState(() => err = null);
 
     final amt = double.tryParse(amountCtrl.text.trim());
-
     if (selected == null) {
-      return setState(() => err = "Chọn danh mục đã bro");
+      setState(() => err = "Chọn danh mục");
+      return;
     }
     if (amt == null || amt <= 0) {
-      return setState(() => err = "Nhập số tiền > 0 nha");
+      setState(() => err = "Nhập số tiền > 0");
+      return;
     }
 
     setState(() => saving = true);
@@ -81,7 +83,7 @@ class _TxAddScreenState extends State<TxAddScreen> {
       );
 
       if (!mounted) return;
-      Navigator.pop(context, true); // báo TxList reload
+      Navigator.pop(context, true); // ✅ báo màn trước reload
     } catch (e) {
       setState(() => err = (e is AppException) ? e.message : e.toString());
     } finally {
@@ -98,85 +100,75 @@ class _TxAddScreenState extends State<TxAddScreen> {
         child: FutureBuilder<List<Category>>(
           future: futureCats,
           builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) {
+            if (!snap.hasData) {
               return const Center(child: CircularProgressIndicator());
             }
-            if (snap.hasError) return Center(child: Text("Lỗi: ${snap.error}"));
 
-            final cats = snap.data ?? [];
-
-            // ✅ lọc theo loại
+            final cats = snap.data!;
             final filtered = cats.where((c) => c.type == type).toList();
-
-            // ✅ auto chọn category đầu tiên nếu chưa chọn / hoặc chọn sai type
-            if ((selected == null || selected!.type != type) &&
-                filtered.isNotEmpty) {
-              selected = filtered.first;
-            }
-            if (filtered.isEmpty) {
-              selected = null;
-            }
+            selected ??= filtered.isNotEmpty ? filtered.first : null;
 
             return ListView(
               children: [
                 DropdownButtonFormField<String>(
                   value: type,
+                  decoration: const InputDecoration(labelText: "Loại"),
                   items: const [
                     DropdownMenuItem(value: "EXPENSE", child: Text("Chi tiêu")),
                     DropdownMenuItem(value: "INCOME", child: Text("Thu nhập")),
                   ],
-                  onChanged: (v) => setState(() {
-                    type = v ?? "EXPENSE";
-                    selected = null; // để auto chọn lại theo filtered
-                  }),
-                  decoration: const InputDecoration(labelText: "Loại"),
+                  onChanged: (v) {
+                    setState(() {
+                      type = v!;
+                      selected = null;
+                    });
+                  },
                 ),
                 const SizedBox(height: 12),
 
                 DropdownButtonFormField<Category>(
                   value: selected,
-                  items: filtered.map((c) {
-                    return DropdownMenuItem(
-                      value: c,
-                      child: Text("${c.icon ?? ""} ${c.name}"),
-                    );
-                  }).toList(),
-                  onChanged: (v) => setState(() => selected = v),
                   decoration: const InputDecoration(labelText: "Danh mục"),
+                  items: filtered
+                      .map(
+                        (c) => DropdownMenuItem(
+                          value: c,
+                          child: Text("${c.icon ?? ""} ${c.name}"),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) => setState(() => selected = v),
                 ),
-
-                if (filtered.isEmpty) ...[
-                  const SizedBox(height: 6),
-                  const Text(
-                    "Chưa có danh mục cho loại này. Tạo category trước nhé.",
-                    style: TextStyle(color: Colors.red),
-                  ),
-                ],
-
                 const SizedBox(height: 12),
 
                 TextField(
                   controller: amountCtrl,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: "Số tiền"),
+                  decoration: InputDecoration(
+                    labelText: "Số tiền",
+                    prefixIcon: Icon(Icons.attach_money, color: typeColor),
+                  ),
                 ),
                 const SizedBox(height: 12),
 
                 TextField(
                   controller: noteCtrl,
                   decoration: const InputDecoration(
-                    labelText: "Ghi chú (optional)",
+                    labelText: "Ghi chú",
+                    prefixIcon: Icon(Icons.note_outlined),
                   ),
                 ),
                 const SizedBox(height: 12),
 
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text("Thời gian"),
-                  subtitle: Text(occurredAt.toString()),
-                  trailing: TextButton(
-                    onPressed: pickDate,
-                    child: const Text("Chọn"),
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.calendar_today_outlined),
+                    title: const Text("Thời gian"),
+                    subtitle: Text(occurredAt.toString()),
+                    trailing: TextButton(
+                      onPressed: pickDate,
+                      child: const Text("Chọn"),
+                    ),
                   ),
                 ),
 
@@ -185,12 +177,12 @@ class _TxAddScreenState extends State<TxAddScreen> {
                   Text(err!, style: const TextStyle(color: Colors.red)),
                 ],
 
-                const SizedBox(height: 16),
+                const SizedBox(height: 20),
                 SizedBox(
-                  width: double.infinity,
+                  height: 48,
                   child: ElevatedButton(
                     onPressed: saving ? null : submit,
-                    child: Text(saving ? "Đang lưu..." : "Lưu"),
+                    child: Text(saving ? "Đang lưu..." : "Lưu giao dịch"),
                   ),
                 ),
               ],

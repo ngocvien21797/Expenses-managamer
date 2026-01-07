@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../data/transaction_repo.dart';
 import '../models/transaction.dart';
 import 'tx_add_screen.dart';
@@ -14,6 +15,11 @@ class TxListScreen extends StatefulWidget {
 class _TxListScreenState extends State<TxListScreen> {
   late Future<List<TransactionItem>> future;
 
+  /// filter: ALL | EXPENSE | INCOME
+  String filterType = "ALL";
+
+  final dateFmt = DateFormat('dd/MM/yyyy');
+
   @override
   void initState() {
     super.initState();
@@ -25,74 +31,68 @@ class _TxListScreenState extends State<TxListScreen> {
     return page.content;
   }
 
-  Future<void> reload() async {
-    setState(() => future = load());
+  void reload() {
+    setState(() {
+      future = load();
+    });
+  }
+
+  Color _hexToColor(String? hex) {
+    if (hex == null || hex.isEmpty) return Colors.grey.shade300;
+    var h = hex.replaceAll('#', '');
+    if (h.length == 6) h = 'FF$h';
+    final v = int.tryParse(h, radix: 16);
+    if (v == null) return Colors.grey.shade300;
+    return Color(v);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text("Giao dịch")),
+      appBar: AppBar(
+        title: const Text("Giao dịch"),
+        actions: [
+          PopupMenuButton<String>(
+            onSelected: (v) => setState(() => filterType = v),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: "ALL", child: Text("Tất cả")),
+              PopupMenuItem(value: "EXPENSE", child: Text("Chi tiêu")),
+              PopupMenuItem(value: "INCOME", child: Text("Thu nhập")),
+            ],
+            icon: const Icon(Icons.filter_list),
+          ),
+        ],
+      ),
       body: FutureBuilder<List<TransactionItem>>(
         future: future,
         builder: (context, snap) {
-          if (snap.connectionState != ConnectionState.done) {
+          if (!snap.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
-          if (snap.hasError) return Center(child: Text("Lỗi: ${snap.error}"));
 
-          final items = snap.data ?? [];
-          if (items.isEmpty)
+          var items = snap.data!;
+
+          // áp dụng filter
+          if (filterType != "ALL") {
+            items = items.where((e) => e.type == filterType).toList();
+          }
+
+          if (items.isEmpty) {
             return const Center(child: Text("Chưa có giao dịch"));
+          }
 
           return RefreshIndicator(
-            onRefresh: reload,
-            child: ListView.separated(
+            onRefresh: () async => reload(),
+            child: ListView.builder(
+              padding: const EdgeInsets.all(8),
               itemCount: items.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
               itemBuilder: (_, i) {
                 final t = items[i];
-                final sign = (t.type == "EXPENSE") ? "-" : "+";
+                final isExpense = t.type == "EXPENSE";
+                final sign = isExpense ? "-" : "+";
+                final categoryColor = _hexToColor(t.category.color);
 
-                return Dismissible(
-                  key: ValueKey(t.id),
-                  direction: DismissDirection.endToStart,
-                  background: Container(
-                    alignment: Alignment.centerRight,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    color: Colors.red,
-                    child: const Icon(Icons.delete, color: Colors.white),
-                  ),
-                  confirmDismiss: (_) async {
-                    return await showDialog<bool>(
-                          context: context,
-                          builder: (_) => AlertDialog(
-                            title: const Text("Xoá giao dịch?"),
-                            content: Text(
-                              "Xoá: ${t.category.name} • ${t.amount.toStringAsFixed(0)}",
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(context, false),
-                                child: const Text("Huỷ"),
-                              ),
-                              ElevatedButton(
-                                onPressed: () => Navigator.pop(context, true),
-                                child: const Text("Xoá"),
-                              ),
-                            ],
-                          ),
-                        ) ??
-                        false;
-                  },
-                  onDismissed: (_) async {
-                    await TransactionRepo().delete(t.id);
-                    if (!mounted) return;
-                    ScaffoldMessenger.of(
-                      context,
-                    ).showSnackBar(const SnackBar(content: Text("Đã xoá")));
-                    reload();
-                  },
+                return Card(
                   child: ListTile(
                     onTap: () async {
                       final ok = await Navigator.push<bool>(
@@ -101,9 +101,34 @@ class _TxListScreenState extends State<TxListScreen> {
                       );
                       if (ok == true && mounted) reload();
                     },
-                    title: Text("${t.category.icon ?? ""} ${t.category.name}"),
-                    subtitle: Text(t.note ?? ""),
-                    trailing: Text("$sign${t.amount.toStringAsFixed(0)}"),
+                    leading: CircleAvatar(
+                      backgroundColor: categoryColor.withValues(alpha: 0.2),
+                      child: Text(
+                        t.category.icon ?? "💸",
+                        style: const TextStyle(fontSize: 18),
+                      ),
+                    ),
+                    title: Text(t.category.name),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if ((t.note ?? "").isNotEmpty) Text(t.note!),
+                        Text(
+                          dateFmt.format(t.occurredAt),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey,
+                          ),
+                        ),
+                      ],
+                    ),
+                    trailing: Text(
+                      "$sign${t.amount.toStringAsFixed(0)}",
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: categoryColor,
+                      ),
+                    ),
                   ),
                 );
               },

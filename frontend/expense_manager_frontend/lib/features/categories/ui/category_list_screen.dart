@@ -20,7 +20,7 @@ class _CategoryListScreenState extends State<CategoryListScreen>
   void initState() {
     super.initState();
     tab = TabController(length: 2, vsync: this);
-    future = loadAll(); // ✅ load cả 2 loại một lần
+    future = loadAll();
   }
 
   @override
@@ -29,19 +29,31 @@ class _CategoryListScreenState extends State<CategoryListScreen>
     super.dispose();
   }
 
-  // ✅ Không đụng repo/api: gọi 2 lần list(type) rồi gộp
   Future<List<Category>> loadAll() async {
     final res = await Future.wait([
       CategoryRepo().list(type: "EXPENSE"),
       CategoryRepo().list(type: "INCOME"),
     ]);
-    final expense = res[0];
-    final income = res[1];
-    return [...expense, ...income];
+    return [...res[0], ...res[1]];
   }
 
   void reload() {
-    setState(() => future = loadAll());
+    setState(() {
+      future = loadAll();
+    });
+  }
+
+  Color _hexToColor(String? hex) {
+    if (hex == null || hex.trim().isEmpty) {
+      return Colors.green.shade400;
+    }
+    var h = hex.trim().replaceAll('#', '');
+    if (h.length == 6) {
+      h = 'FF$h';
+    }
+    final v = int.tryParse(h, radix: 16);
+    if (v == null) return Colors.green.shade400;
+    return Color(v);
   }
 
   Future<void> editCategory(Category c) async {
@@ -55,7 +67,7 @@ class _CategoryListScreenState extends State<CategoryListScreen>
   Future<void> deleteCategory(Category c) async {
     if (c.isDefault) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Danh mục mặc định không xoá được nha")),
+        const SnackBar(content: Text("Danh mục mặc định không xoá được")),
       );
       return;
     }
@@ -64,8 +76,8 @@ class _CategoryListScreenState extends State<CategoryListScreen>
         await showDialog<bool>(
           context: context,
           builder: (_) => AlertDialog(
-            title: const Text("Xoá danh mục?"),
-            content: Text("Xoá: ${c.name}"),
+            title: const Text("Xoá danh mục"),
+            content: Text("Bạn có chắc muốn xoá \"${c.name}\"?"),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
@@ -80,14 +92,11 @@ class _CategoryListScreenState extends State<CategoryListScreen>
         ) ??
         false;
 
-    if (ok != true) return;
+    if (!ok) return;
 
     try {
       await CategoryRepo().delete(c.id);
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text("Đã xoá")));
       reload();
     } catch (e) {
       final msg = (e is AppException) ? e.message : e.toString();
@@ -117,7 +126,6 @@ class _CategoryListScreenState extends State<CategoryListScreen>
           if (snap.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
           }
-          if (snap.hasError) return Center(child: Text("Lỗi: ${snap.error}"));
 
           final all = snap.data ?? [];
           final expense = all.where((c) => c.type == "EXPENSE").toList();
@@ -144,56 +152,47 @@ class _CategoryListScreenState extends State<CategoryListScreen>
 
   Widget _buildList(List<Category> items) {
     if (items.isEmpty) {
-      return const Center(child: Text("Không có danh mục"));
+      return const Center(child: Text("Chưa có danh mục"));
     }
 
-    // RefreshIndicator cần 1 scrollable
     return RefreshIndicator(
       onRefresh: () async => reload(),
-      child: ListView.separated(
+      child: ListView.builder(
+        padding: const EdgeInsets.all(8),
         itemCount: items.length,
-        separatorBuilder: (_, __) => const Divider(height: 1),
         itemBuilder: (_, i) {
           final c = items[i];
+          final color = _hexToColor(c.color);
 
-          final tile = ListTile(
-            leading: Text(c.icon ?? "•", style: const TextStyle(fontSize: 20)),
-            title: Text(c.name),
-            subtitle: Text(c.type),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (c.isDefault) const Icon(Icons.lock, size: 18),
-                IconButton(
-                  icon: const Icon(Icons.edit_outlined),
-                  onPressed: () => editCategory(c),
+          return Card(
+            child: ListTile(
+              leading: CircleAvatar(
+                backgroundColor: color,
+                child: Text(
+                  c.icon ?? "📁",
+                  style: const TextStyle(fontSize: 18),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () => deleteCategory(c),
-                ),
-              ],
+              ),
+              title: Text(c.name),
+              subtitle: Text(c.type == "EXPENSE" ? "Chi tiêu" : "Thu nhập"),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (c.isDefault)
+                    const Icon(Icons.lock, size: 18, color: Colors.grey),
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () => editCategory(c),
+                  ),
+                  if (!c.isDefault)
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () => deleteCategory(c),
+                    ),
+                ],
+              ),
+              onTap: () => editCategory(c),
             ),
-            onTap: () => editCategory(c),
-          );
-
-          // default: không cho swipe
-          if (c.isDefault) return tile;
-
-          return Dismissible(
-            key: ValueKey("cat_${c.id}"),
-            direction: DismissDirection.endToStart,
-            background: Container(
-              alignment: Alignment.centerRight,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              color: Colors.red,
-              child: const Icon(Icons.delete, color: Colors.white),
-            ),
-            confirmDismiss: (_) async {
-              await deleteCategory(c);
-              return false; // deleteCategory tự reload rồi
-            },
-            child: tile,
           );
         },
       ),

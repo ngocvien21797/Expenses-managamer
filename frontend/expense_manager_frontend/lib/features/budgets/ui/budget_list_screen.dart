@@ -14,7 +14,7 @@ class BudgetListScreen extends StatefulWidget {
 
 class _BudgetListScreenState extends State<BudgetListScreen> {
   final money = NumberFormat.decimalPattern('vi_VN');
-  late DateTime month; // dùng ngày 01
+  late DateTime month;
   late Future<List<BudgetItem>> future;
 
   @override
@@ -26,9 +26,16 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
   }
 
   String apiMonth() =>
-      "${month.year.toString().padLeft(4, '0')}-${month.month.toString().padLeft(2, '0')}-01";
+      "${month.year.toString().padLeft(4, '0')}-"
+      "${month.month.toString().padLeft(2, '0')}-01";
 
   Future<List<BudgetItem>> load() => BudgetRepo().list(month: apiMonth());
+
+  void reload() {
+    setState(() {
+      future = load(); // ✅ gọi lại API
+    });
+  }
 
   Future<void> pickMonth() async {
     final d = await showDatePicker(
@@ -36,7 +43,7 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
       initialDate: month,
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
-      helpText: "Chọn tháng (chọn ngày bất kỳ trong tháng)",
+      helpText: "Chọn tháng",
     );
     if (d == null) return;
 
@@ -46,17 +53,13 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
     });
   }
 
-  Future<void> reload() async {
-    setState(() => future = load());
-  }
-
   Future<void> deleteBudget(int id, String name) async {
     final ok =
         await showDialog<bool>(
           context: context,
           builder: (_) => AlertDialog(
-            title: const Text("Xoá ngân sách?"),
-            content: Text("Xoá budget: $name"),
+            title: const Text("Xoá ngân sách"),
+            content: Text("Xoá ngân sách: $name ?"),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
@@ -78,11 +81,11 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text("Đã xoá")));
+      ).showSnackBar(const SnackBar(content: Text("Đã xoá ngân sách")));
       reload();
     } catch (e) {
-      if (!mounted) return;
       final msg = (e is AppException) ? e.message : e.toString();
+      if (!mounted) return;
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text("Lỗi: $msg")));
@@ -91,8 +94,7 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final titleMonth =
-        "${month.month.toString().padLeft(2, '0')}/${month.year}";
+    final titleMonth = "${month.month}/${month.year}";
 
     return Scaffold(
       appBar: AppBar(
@@ -107,47 +109,54 @@ class _BudgetListScreenState extends State<BudgetListScreen> {
           if (snap.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
           }
-          if (snap.hasError) return Center(child: Text("Lỗi: ${snap.error}"));
 
           final items = snap.data ?? [];
           if (items.isEmpty) {
-            return const Center(
-              child: Text("Chưa có ngân sách. Bấm + để tạo."),
-            );
+            return const Center(child: Text("Chưa có ngân sách"));
           }
 
           return RefreshIndicator(
-            onRefresh: reload,
-            child: ListView.separated(
+            onRefresh: () async => reload(),
+            child: ListView.builder(
+              padding: const EdgeInsets.all(8),
               itemCount: items.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
               itemBuilder: (_, i) {
                 final b = items[i];
-                final name = b.category == null ? "Tổng chi" : b.category!.name;
+                final name = b.category?.name ?? "Tổng chi";
                 final icon = b.category?.icon ?? "💰";
-
-                final value = (b.percent / 100).clamp(0.0, 1.0);
+                final progress = (b.percent / 100).clamp(0.0, 1.0);
                 final warn = b.exceeded;
 
-                return ListTile(
-                  leading: Text(icon, style: const TextStyle(fontSize: 20)),
-                  title: Text(name),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 6),
-                      LinearProgressIndicator(value: value),
-                      const SizedBox(height: 6),
-                      Text(
-                        "Đã chi: ${money.format(b.spent)} / ${money.format(b.amount)}"
-                        "${warn ? " • VƯỢT!" : ""}",
-                        style: TextStyle(color: warn ? Colors.red : null),
-                      ),
-                    ],
-                  ),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () => deleteBudget(b.id, name),
+                return Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(icon, style: const TextStyle(fontSize: 20)),
+                            const SizedBox(width: 8),
+                            Expanded(child: Text(name)),
+                            IconButton(
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: () => deleteBudget(b.id, name),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        LinearProgressIndicator(
+                          value: progress,
+                          color: warn ? Colors.red : null,
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          "Đã chi: ${money.format(b.spent)} / ${money.format(b.amount)}"
+                          "${warn ? " • VƯỢT NGÂN SÁCH" : ""}",
+                          style: TextStyle(color: warn ? Colors.red : null),
+                        ),
+                      ],
+                    ),
                   ),
                 );
               },
